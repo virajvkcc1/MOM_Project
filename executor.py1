@@ -1,0 +1,25 @@
+from kubernetes import client, config
+
+class RealExecutor:
+    def __init__(self):
+       # config.load_kube_config(config_file="/var/snap/microk8s/current/credentials/client.config")
+        config.load_kube_config()
+        self.custom_api = client.CustomObjectsApi()
+
+    def migrate_vmi(self, vmi_name, target_node):
+        # Kubevirt Migration Object එකක් නිර්මාණය කිරීම
+        migration_body = {
+            "apiVersion": "kubevirt.io/v1",
+            "kind": "VirtualMachineInstanceMigration",
+            "metadata": {"generateName": f"migrate-{vmi_name}-"},
+            "spec": {"vmiName": vmi_name}
+        }
+        try:
+            self.custom_api.create_namespaced_custom_object(
+                group="kubevirt.io", version="v1",
+                namespace="default", plural="virtualmachineinstancemigrations",
+                body=migration_body
+            )
+            return True, f"Migration triggered for {vmi_name} to {target_node}"
+        except Exception as e:
+            return False, str(e)

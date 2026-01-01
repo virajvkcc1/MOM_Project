@@ -1,0 +1,44 @@
+import numpy as np
+from pymoo.core.problem import Problem
+from pymoo.algorithms.moo.nsga3 import NSGA3
+from pymoo.optimize import minimize
+from pymoo.util.ref_dirs import get_reference_directions
+from monitor import ClusterMonitor
+
+class VMIPlacementProblem(Problem):
+    def __init__(self, node_data, n_replicas):
+        self.NODE_DATA = node_data
+        self.NODE_NAMES = list(node_data.keys())
+        self.n_replicas = n_replicas
+        super().__init__(n_var=len(self.NODE_NAMES), n_obj=3, n_constr=1, xl=0, xu=1, type_var=int)
+
+    def _evaluate(self, X, out, *args, **kwargs):
+        F = np.zeros((X.shape[0], self.n_obj))
+        G = np.zeros((X.shape[0], self.n_constr))
+        
+        for i, x in enumerate(X):
+            # පරමාර්ථ (Objectives): Cost, Max Utilization, Avg Latency
+            selected_nodes = [self.NODE_DATA[self.NODE_NAMES[j]] for j in range(len(self.NODE_NAMES)) if x[j] == 1]
+            if len(selected_nodes) == 0:
+                F[i, :] = 1e9
+                G[i, 0] = self.n_replicas
+            else:
+                F[i, 0] = sum(n['cost'] for n in selected_nodes)
+                F[i, 1] = max(n['cpu_util_perc'] for n in selected_nodes)
+                F[i, 2] = sum(n['latency_ms'] for n in selected_nodes) / len(selected_nodes)
+                G[i, 0] = self.n_replicas - len(selected_nodes)
+        out["F"], out["G"] = F, G
+
+def run_nsga3_optimization(replicas):
+    monitor = ClusterMonitor()
+    live_data = monitor.get_live_state()
+    problem = VMIPlacementProblem(live_data, replicas)
+    ref_dirs = get_reference_directions("das-dennis", 3, n_partitions=12)
+    res = minimize(problem, NSGA3(ref_dirs=ref_dirs), termination=('n_gen', 50))
+    
+    solutions = []
+    if res.X is not None:
+        for i in range(len(res.X)):
+            nodes = [list(live_data.keys())[j] for j, val in enumerate(res.X[i]) if val == 1]
+            solutions.append({"nodes_selected": nodes, "objectives": res.F[i].tolist()})
+    return solutions

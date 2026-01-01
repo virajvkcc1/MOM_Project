@@ -1,0 +1,68 @@
+import numpy as np
+from pymoo.core.problem import Problem
+from pymoo.algorithms.moo.nsga3 import NSGA3
+from pymoo.optimize import minimize
+from pymoo.util.ref_dirs import get_reference_directions
+from kubernetes import client, config
+
+class VMIPlacementProblem(Problem):
+    def __init__(self, node_data, n_replicas):
+        self.NODE_DATA = node_data
+        self.NODE_NAMES = list(node_data.keys())
+        self.n_replicas = n_replicas
+        super().__init__(n_var=len(self.NODE_NAMES), n_obj=3, n_constr=1, xl=0, xu=1, type_var=int)
+
+    def _evaluate(self, X, out, *args, **kwargs):
+        F = np.zeros((X.shape[0], self.n_obj))
+        G = np.zeros((X.shape[0], self.n_constr))
+        for i, x in enumerate(X):
+            selected_indices = np.where(x == 1)[0]
+            G[i, 0] = abs(len(selected_indices) - self.n_replicas)
+            if len(selected_indices) == 0:
+                F[i, :] = 1e6
+            else:
+                nodes = [self.NODE_DATA[self.NODE_NAMES[j]] for j in selected_indices]
+                F[i, 0] = sum(n.get('cost', 1.0) for n in nodes)
+                F[i, 1] = max(n.get('cpu', 10.0) for n in nodes)
+                F[i, 2] = sum(n.get('latency', 50) for n in nodes) / len(nodes)
+        out["F"], out["G"] = F, G
+
+def run_optimization(n_replicas_required=1):
+    try:
+        # 1. Cluster එකෙන් Nodes ලැයිස්තුව ලබා ගැනීම
+        config.load_kube_config()
+        v1 = client.CoreV1Api()
+        real_nodes = v1.list_node()
+        
+        # 2. සැබෑ Nodes සඳහා Metrics නිර්මාණය කිරීම
+        live_data = {}
+        for node in real_nodes.items:
+            name = node.metadata.name
+            live_data[name] = {
+                'cpu': 20.0, 
+                'cost': 0.5 if 'cloud' in name else 2.0,
+                'latency': 10 if 'edge' in name else 40
+            }
+        
+        if not live_data:
+            return {"status": "error", "message": "No nodes found in cluster"}
+
+        # 3. NSGA-III ධාවනය
+        problem = VMIPlacementProblem(live_data, n_replicas_required)
+        ref_dirs = get_reference_directions("das-dennis", 3, n_partitions=12)
+        res = minimize(problem, NSGA3(ref_dirs=ref_dirs), termination=('n_gen', 20))
+        
+        if res.X is None:
+            return {"status": "error", "message": "NSGA-III could not find a solution"}
+
+        # 4. ප්‍රතිඵලය සකස් කිරීම
+        X_final = res.X if res.X.ndim > 1 else [res.X]
+        best_idx = np.where(X_final[0] == 1)[0]
+        selected_nodes = [list(live_data.keys())[j] for j in best_idx]
+
+        return {
+            "status": "success",
+            "pareto_solutions": [{"nodes_selected": selected_nodes}]
+        }
+    except Exception as e:
+        return {"status": "error", "message": str(e)}

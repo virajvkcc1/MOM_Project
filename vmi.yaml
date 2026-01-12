@@ -1,0 +1,18 @@
+apiVersion: kubevirt.io/v1
+kind: VirtualMachineInstance
+metadata:
+  name: mom-test-vmi
+spec:
+  domain:
+    devices:
+      disks:
+      - disk:
+          bus: virtio
+        name: containerdisk
+    resources:
+      requests:
+        memory: 64M
+  volumes:
+  - containerdisk:
+      image: kubevirt/cirros-container-disk-demo:latest
+    name: containerdisk

@@ -1,7 +1,7 @@
 from flask import Flask, request, jsonify
 import sys
 
-# වැදගත්: ඔබේ Project folder එක path එකට එකතු කිරීම
+
 sys.path.append('/home/ubuntu/MOM_Project')
 
 try:
@@ -23,17 +23,17 @@ def optimize():
         
         print(f"DEBUG: Running optimization for {vmi_name}...")
         
-        # 1. NSGA-III ඇල්ගොරිතමය ධාවනය
+        # 1. NSGA-III 
         opt_result = run_optimization(n_replicas_required=1)
         
         if opt_result.get('status') == 'success':
-            # සාර්ථක විසඳුම් අතරින් පළමුවැන්න තෝරාගැනීම
+            # 
             best_solution = opt_result['pareto_solutions'][0]
             target_nodes = best_solution['nodes_selected']
             
             print(f"DEBUG: Optimization success. Target nodes: {target_nodes}")
             
-            # 2. සැබෑ Migration එක Execute කිරීම
+            # 2. 
             success, logs = execute_deployment(target_nodes, vmi_name)
             
             return jsonify({
@@ -47,12 +47,12 @@ def optimize():
             return jsonify({
                 "status": "error", 
                 "message": opt_result.get('message', 'Optimization failed')
-            }), 200 # මෙතැන 200 දීමෙන් Flask crash වීම වළකී
+            }), 200 #
 
     except Exception as e:
         print(f"SERVER ERROR: {str(e)}")
         return jsonify({"status": "error", "message": str(e)}), 500
 
 if __name__ == '__main__':
-    # ඔබගේ Node එකේ IP එක මෙහි නිවැරදි දැයි බලන්න
+    # 
     app.run(host='0.0.0.0', port=5001, debug=True)

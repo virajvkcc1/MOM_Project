@@ -1,7 +1,7 @@
 from flask import Flask, request, jsonify
 import sys
 
-# වැදගත්: ඔබේ Project folder එක path එකට එකතු කිරීම
+
 sys.path.append('/home/ubuntu/MOM_Project')
 
 try:
@@ -23,11 +23,11 @@ def optimize():
         
         print(f"DEBUG: Running optimization for {vmi_name}...")
         
-        # 1. NSGA-III ඇල්ගොරිතමය ධාවනය
+        
         opt_result = run_optimization(n_replicas_required=1)
         
         if opt_result.get('status') == 'success':
-            # සාර්ථක විසඳුම් අතරින් පළමුවැන්න තෝරාගැනීම
+            
             best_solution = opt_result['pareto_solutions'][0]
             target_nodes = best_solution['nodes_selected']
             

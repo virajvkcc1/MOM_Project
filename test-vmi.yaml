@@ -1,0 +1,32 @@
+apiVersion: kubevirt.io/v1
+kind: VirtualMachineInstance
+metadata:
+  name: mom-test-vmi
+  annotations:
+    kubevirt.io/allow-pod-bridge-network-live-migration: "true"
+    kubevirt.io/storage-observed-api-version: v1 
+spec:
+  nodeSelector:
+    #kubernetes.io/hostname: mc-cloud
+    #kubernetes.io/hostname: mc-control    
+  domain:
+    devices:
+      disks:
+      - name: pvcdisk
+        disk:
+          bus: virtio
+      interfaces:
+      - name: default
+        masquerade: {}
+    resources:
+      requests:
+        memory: 128Mi
+        cpu: 100m
+  evictionStrategy: LiveMigrate
+  networks:
+  - name: default
+    pod: {}
+  volumes:
+  - name: pvcdisk
+    persistentVolumeClaim:
+      claimName: mom-pvc
